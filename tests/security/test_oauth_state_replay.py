@@ -33,3 +33,10 @@ def test_oauth_state_tampered_signature(client):
     flipped = state[:-1] + ("A" if state[-1] != "A" else "B")
     resp = client.get(f"/auth/discord/callback?state={flipped}&code=dummy", follow_redirects=False)
     assert resp.status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_oauth_legacy_xyz_state_rejected_when_not_dry_run(client, monkeypatch):
+    """Hardcoded legacy 'xyz' OAuth state bypass must be rejected outside dry-run mode."""
+    monkeypatch.setattr(client.app.state.config.integrations, "dry_run", False)
+    resp = client.get("/auth/discord/callback?state=xyz&code=dummy", follow_redirects=False)
+    assert resp.status_code == HTTPStatus.BAD_REQUEST

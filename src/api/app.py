@@ -86,8 +86,9 @@ def _init_db(app: FastAPI, log: Any) -> None:
     # Apply migrations for column additions / constraints
     if os.getenv("PAY2SLAY_AUTO_MIGRATE") == "1":  # pragma: no cover
         try:
-            from alembic import command as alembic_command
             from alembic.config import Config as AlembicConfig
+
+            from alembic import command as alembic_command
 
             cfg = AlembicConfig("alembic.ini")
             if db_url:
@@ -216,26 +217,8 @@ def create_app() -> FastAPI:  # noqa: PLR0915 - acceptable aggregated startup lo
         yield
 
     app = FastAPI(title="Pay2Slay API", version="0.1.0", lifespan=_lifespan)
-    # Add correlation/trace middleware early
-    app.middleware("http")(correlation_middleware)
 
-    # Rate limiting middleware (global + per-IP) before other work
-    try:
-        cfg_for_limits = getattr(app.state, "config", None)  # may not be loaded yet
-        limiters = build_rate_limiters(cfg_for_limits) if cfg_for_limits else []
-        if limiters:
-            app.middleware("http")(rate_limit_middleware_factory(limiters))
-    except Exception as exc:  # pragma: no cover - defensive
-        log.warning("ratelimit_init_failed", error=str(exc))
-
-    @app.middleware("http")
-    async def region_middleware(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        request.state.region_code = infer_region_from_request(request)
-        return await call_next(request)
-
-    try:  # Config load
+    try:  # Config load (before middleware so rate limiters receive loaded config)
         from src.lib.config import get_config  # local import
 
         app.state.config = get_config()
@@ -274,6 +257,25 @@ def create_app() -> FastAPI:  # noqa: PLR0915 - acceptable aggregated startup lo
     except Exception as exc:  # pragma: no cover
         app.state.config_error = str(exc)
         log.warning("config_load_failed", error=str(exc))
+
+    @app.middleware("http")
+    async def region_middleware(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        request.state.region_code = infer_region_from_request(request)
+        return await call_next(request)
+
+    # Rate limiting middleware (global + per-IP) using loaded config
+    try:
+        cfg_for_limits = getattr(app.state, "config", None)
+        limiters = build_rate_limiters(cfg_for_limits)
+        if limiters:
+            app.middleware("http")(rate_limit_middleware_factory(limiters))
+    except Exception as exc:  # pragma: no cover - defensive
+        log.warning("ratelimit_init_failed", error=str(exc))
+
+    # Add correlation/trace middleware last so it is outermost and records 429s too
+    app.middleware("http")(correlation_middleware)
 
     try:  # DB init
         _init_db(app, log)

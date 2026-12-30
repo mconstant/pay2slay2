@@ -20,9 +20,10 @@ def app():
     # Force dry-run mode in tests so services don't make real HTTP calls
     os.environ["P2S_DRY_RUN"] = "true"
     os.environ.setdefault("DEMO_MODE", "1")
-    # Provide deterministic, test-friendly low rate limits so exhaustion tests can be added later
-    os.environ.setdefault("RATE_LIMIT_GLOBAL_PER_MINUTE", "120")
-    os.environ.setdefault("RATE_LIMIT_PER_IP_PER_MINUTE", "60")
+    # High defaults so unrelated tests sharing the session-scoped app never hit spurious 429s.
+    # Dedicated rate-limit tests build an isolated app with low limits.
+    os.environ.setdefault("RATE_LIMIT_GLOBAL_PER_MINUTE", "10000")
+    os.environ.setdefault("RATE_LIMIT_PER_IP_PER_MINUTE", "5000")
     # Ensure src/ is on sys.path for direct test execution contexts
     project_root = Path(__file__).resolve().parents[1]
     # Ensure project root (not src/) is on sys.path so 'src' package resolves correctly

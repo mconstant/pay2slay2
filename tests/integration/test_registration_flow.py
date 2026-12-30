@@ -16,7 +16,7 @@ def test_full_registration_flow(client):
     assert "p2s_session" in auth_resp.cookies
 
     # 2. Link a wallet using same client (session cookie should be preserved)
-    wallet_address = "ban_1registrationflowexampleaddress"
+    wallet_address = "ban_3i1aq1cchnmbn9x5rsbap8b15akfh7wj7pwskuzi7ahz8oq6cobd99d4r3b7"
     link_resp = client.post("/link/wallet", json={"banano_address": wallet_address})
     assert link_resp.status_code == HTTPStatus.OK
     assert link_resp.json().get("linked") is True

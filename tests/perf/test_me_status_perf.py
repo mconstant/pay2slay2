@@ -15,7 +15,8 @@ REQUESTS = 50  # modest sample for smoke test
 def test_me_status_p95_under_target(client):
     # Warm session creation (simulate registration flow minimal subset):
     client.get("/auth/discord/callback?state=xyz&code=dummy")
-    client.post("/link/wallet", json={"banano_address": "ban_1exampleaddress"})
+    valid_addr = "ban_3i1aq1cchnmbn9x5rsbap8b15akfh7wj7pwskuzi7ahz8oq6cobd99d4r3b7"
+    client.post("/link/wallet", json={"banano_address": valid_addr})
 
     latencies_ms: list[float] = []
     # Light warmup to ensure any lazy imports/db setup done

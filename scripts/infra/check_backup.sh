@@ -3,10 +3,17 @@
 # sound and to log what snapshots are available. Mirrors bananocraft's
 # check_backup.sh — uses `|| true` everywhere because the worst outcome of a
 # check is "we logged a problem"; we don't want to block the API from starting.
-set -x
+# Avoid `set -x` so credentials (STORJ_* / RESTIC_PASSWORD) are never printed to logs.
+set -uo pipefail
 
 : "${SERVER_NAME:=prod}"
 : "${RESTIC_REPO_PATH:=pay2slay2-backups/${SERVER_NAME}-backup}"
+export RCLONE_CONFIG_STORJ_ACCESS_KEY_ID="${STORJ_ACCESS_KEY_ID:-${RCLONE_CONFIG_STORJ_ACCESS_KEY_ID:-}}"
+export RCLONE_CONFIG_STORJ_SECRET_ACCESS_KEY="${STORJ_SECRET_ACCESS_KEY:-${RCLONE_CONFIG_STORJ_SECRET_ACCESS_KEY:-}}"
+if [ -z "$RCLONE_CONFIG_STORJ_ACCESS_KEY_ID" ] || [ -z "$RCLONE_CONFIG_STORJ_SECRET_ACCESS_KEY" ]; then
+  echo "[check_backup] WARNING: STORJ_ACCESS_KEY_ID / STORJ_SECRET_ACCESS_KEY not set — skipping backup check" >&2
+  exit 0
+fi
 REPO="rclone:storj:${RESTIC_REPO_PATH}"
 
 echo "[check_backup] verifying repo $REPO"

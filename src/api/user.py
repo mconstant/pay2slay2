@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from src.lib.auth import session_secret, verify_session
 from src.lib.observability import get_logger
 from src.models.models import Payout, RewardAccrual, User, VerificationRecord, WalletLink
+from src.services.banano_client import is_valid_banano_address
 from src.services.domain.hodl_boost_service import (
     fetch_spl_token_balance,
     get_tier_for_balance,
@@ -20,10 +21,6 @@ from src.services.domain.hodl_boost_service import (
 )
 
 log = get_logger("api.user")
-
-# Banano address heuristic length bounds
-BANANO_ADDR_MIN_LEN = 20
-BANANO_ADDR_MAX_LEN = 120
 
 router = APIRouter()
 
@@ -43,13 +40,7 @@ def link_wallet(
     banano_address: str = Body(..., embed=True),
     db: Session = Depends(_get_db),  # noqa: B008 - FastAPI dependency
 ) -> JSONResponse:
-    # rudimentary validation: must start with 'ban_'
-    if not isinstance(banano_address, str) or not banano_address.startswith("ban_"):
-        raise HTTPException(status_code=400, detail="Invalid Banano address")
-    # Additional basic sanitation: no whitespace and reasonable length bounds
-    if any(c.isspace() for c in banano_address) or not (
-        BANANO_ADDR_MIN_LEN <= len(banano_address) <= BANANO_ADDR_MAX_LEN
-    ):
+    if not isinstance(banano_address, str) or not is_valid_banano_address(banano_address):
         raise HTTPException(status_code=400, detail="Invalid Banano address")
     # Identify user from session cookie
     token = request.cookies.get("p2s_session") if request else None

@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import json
 import os
+import secrets
 import time
 from hashlib import sha256
 from secrets import token_urlsafe
 from typing import Any, cast
+
+_PBKDF2_SCHEME = "pbkdf2_sha256"
+_PBKDF2_ITERATIONS = 600_000
+_PBKDF2_MAX_ITERATIONS = 5_000_000
+_PBKDF2_SALT_BYTES = 16
+_PBKDF2_PARTS = 4
 
 # In-memory replay cache container (mutable dict to avoid needing 'global')
 _OAUTH_REPLAY_STATE: dict[str, Any] = {
@@ -129,14 +137,42 @@ def consume_oauth_state(token: str, secret: str, enforce_single_use: bool = True
 
 __all__ = [
     "consume_oauth_state",
+    "hash_admin_password",
     "issue_admin_session",
     "issue_oauth_state",
     "issue_session",
     "session_secret",
+    "verify_admin_password",
     "verify_admin_session",
     "verify_oauth_state",
     "verify_session",
 ]
+
+
+def hash_admin_password(password: str) -> str:
+    """Hash an admin password with PBKDF2-HMAC-SHA256 (stdlib only)."""
+    salt = secrets.token_bytes(_PBKDF2_SALT_BYTES)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
+    return f"{_PBKDF2_SCHEME}${_PBKDF2_ITERATIONS}${salt.hex()}${digest.hex()}"
+
+
+def verify_admin_password(password: str, stored_hash: str) -> bool:
+    """Verify a password against a stored PBKDF2-HMAC-SHA256 hash in constant time."""
+    if not password or not stored_hash:
+        return False
+    try:
+        parts = stored_hash.split("$")
+        if len(parts) != _PBKDF2_PARTS or parts[0] != _PBKDF2_SCHEME:
+            return False
+        iterations = int(parts[1])
+        if iterations <= 0 or iterations > _PBKDF2_MAX_ITERATIONS:
+            return False
+        salt = bytes.fromhex(parts[2])
+        expected = bytes.fromhex(parts[3])
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
 
 
 # Admin sessions
