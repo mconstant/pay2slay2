@@ -2,15 +2,24 @@ from http import HTTPStatus
 
 from sqlalchemy import select
 
+VALID_BANANO_ADDR = "ban_3i1aq1cchnmbn9x5rsbap8b15akfh7wj7pwskuzi7ahz8oq6cobd99d4r3b7"
+TAMPERED_CHECKSUM_ADDR = VALID_BANANO_ADDR[:-1] + ("a" if VALID_BANANO_ADDR[-1] != "a" else "b")
+
 INVALID_ADDRESSES = [
     "",  # empty
     "ban",  # too short & missing underscore
     "banX_1foo",  # wrong prefix
     "nan_1something",  # different currency style
-    "ban_ whitespace",  # space (should be rejected now by whitespace rule)
+    "ban_ whitespace",  # space (should be rejected)
     "ban_@!#$%",  # symbols
-    "ban_1too_short",  # short body (<20)
+    "ban_1too_short",  # short body (<64 chars)
     "ban_" + "1" * 200,  # excessively long
+    "ban_" + "1" * 59,  # 63 chars (off by one)
+    "ban_1exampleaddresslongenoughfortestpurpose",  # valid length range previously, invalid checksum
+    TAMPERED_CHECKSUM_ADDR,  # valid format/body, bad Blake2b checksum
+    "ban_4" + VALID_BANANO_ADDR[5:],  # invalid first body char (not 1 or 3)
+    VALID_BANANO_ADDR[:10] + "0" + VALID_BANANO_ADDR[11:],  # invalid base32 char '0'
+    VALID_BANANO_ADDR[:10] + "l" + VALID_BANANO_ADDR[11:],  # invalid base32 char 'l'
 ]
 
 
@@ -35,9 +44,9 @@ def test_wallet_address_fuzz_invalid_rejections(client, db_session):
         wl_after = db_session.execute(select(WalletLink).where(WalletLink.user_id == user_id)).all()
         assert len(wl_after) == baseline_count
 
-    # Now a valid link works (length ok, no whitespace)
+    # Now a valid checksummed Banano address works
     good = client.post(
         "/link/wallet",
-        json={"banano_address": "ban_1validexamplewalletaddresslongenough"},
+        json={"banano_address": VALID_BANANO_ADDR},
     )
     assert good.status_code == HTTPStatus.OK

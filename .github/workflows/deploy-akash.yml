@@ -154,16 +154,23 @@ jobs:
           P2S_DAILY_CAP: ${{ vars.P2S_DAILY_CAP || '150' }}
           P2S_WEEKLY_CAP: ${{ vars.P2S_WEEKLY_CAP || '750' }}
           P2S_LUNAR_NEW_YEAR: ${{ vars.P2S_LUNAR_NEW_YEAR || 'true' }}
-          # DR (restic→Storj). RESTIC_PASSWORD must be a repo/env secret.
+          # DR (restic→Storj). RESTIC_PASSWORD and STORJ_* must be repo/env secrets.
           RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          STORJ_ACCESS_KEY_ID: ${{ secrets.STORJ_ACCESS_KEY_ID }}
+          STORJ_SECRET_ACCESS_KEY: ${{ secrets.STORJ_SECRET_ACCESS_KEY }}
           SERVER_NAME: ${{ vars.BACKUP_SERVER_NAME || 'prod' }}
           CHECK_BACKUP: ${{ vars.CHECK_BACKUP || 'true' }}
           RESTORE_FROM_BACKUP: ${{ vars.RESTORE_FROM_BACKUP || 'true' }}
           BACKUP_MINUTE_INTERVAL: ${{ vars.BACKUP_MINUTE_INTERVAL || '240' }}
         run: |
+          if [ "${RESTORE_FROM_BACKUP}" = "true" ]; then
+            if [ -z "${RESTIC_PASSWORD}" ] || [ -z "${STORJ_ACCESS_KEY_ID}" ] || [ -z "${STORJ_SECRET_ACCESS_KEY}" ]; then
+              echo "::error::RESTORE_FROM_BACKUP=true requires RESTIC_PASSWORD, STORJ_ACCESS_KEY_ID, and STORJ_SECRET_ACCESS_KEY secrets to be set"
+              exit 1
+            fi
+          fi
           envsubst < infra/akash/deploy.yaml > deploy-final.yaml
-          echo "=== Final SDL ==="
-          cat deploy-final.yaml
+          echo "=== Final SDL rendered (contents omitted to avoid logging secrets) ==="
 
       - name: Deploy to Akash
         if: github.event.inputs.action != 'close'

@@ -50,8 +50,10 @@ Payouts are dynamically adjusted by a **sustainability factor** and **donation m
 - **Donation milestones** — 10 tiers from Fresh Spawn (1.0x) to Potassium Singularity (1.5x) with a 10K BAN goal
 - **Sustainability factor** — dynamic payout adjustment based on donate-to-leach ratio
 - **Transparent economics** — live formula breakdown shown on the Donations page
-- **Daily/weekly payout caps** (100 / 500 kills) with abuse detection heuristics
-- **Admin panel** — scheduler control, payout config, operator seed management, audit log
+- **Daily/weekly payout caps** (150 / 750 kills) with abuse detection heuristics
+- **Solana `$JPMT` HODL boost** — optional Ed25519-verified Solana wallet linking for 1.0x–1.75x payout multipliers
+- **Promotional events** — feature-flagged date-window multipliers and cap overrides
+- **Admin panel** — scheduler control, payout config, operator seed management, live log tail, audit log
 - **Demo mode** — full dry-run with seeded data for local testing
 - **Supply chain security** — Cosign-signed images, SBOM attestation, digest verification
 
@@ -60,16 +62,18 @@ Payouts are dynamically adjusted by a **sustainability factor** and **donation m
 Pay2Slay uses a self-balancing payout formula to keep the faucet sustainable:
 
 ```
-effective_rate = base_rate × milestone_multiplier × sustainability_factor
+effective_rate = base_rate × milestone_multiplier × sustainability_factor × promo_multiplier × hodl_multiplier
 ```
 
 | Parameter | Value | Notes |
 |-----------|-------|-------|
 | Base rate | **0.05 BAN/kill** | Configured in `payout.yaml` |
-| Daily kill cap | **100 kills** (≈5 BAN/day) | Per-player limit |
-| Weekly kill cap | **500 kills** (≈25 BAN/week) | Per-player limit |
-| Seed fund | **~1,337 BAN** | Initial operator-funded balance |
+| Daily kill cap | **150 kills** (≈7.5 BAN/day) | Per-player limit |
+| Weekly kill cap | **750 kills** (≈37.5 BAN/week) | Per-player limit |
+| Seed fund | **1,336 BAN** | Initial operator-funded balance (`seed_fund_ban`) |
 | Donation goal | **10,000 BAN** | Unlocks all milestone tiers |
+| HODL boost | **1.00x–1.75x** | Per-player multiplier from verified Solana `$JPMT` balance |
+| Promo events | Optional | Date-window + feature-flag multiplier & cap overrides (`promo.py`) |
 
 ### Sustainability Factor
 
@@ -150,7 +154,7 @@ Key environment variables:
 
 ## Deploy (Akash Network)
 
-Single container on [Akash](https://akash.network) running both API + scheduler. Banano transactions use the public Kalium RPC — no self-hosted node required.
+Single container on [Akash](https://akash.network) running the API with an in-process background scheduler daemon thread, behind a Cloudflare Worker reverse proxy. Periodic SQLite backups run via `restic` to Storj S3 (`scripts/infra/backup.sh`). Banano transactions use the public Kalium RPC — no self-hosted node required.
 
 ### Prerequisites
 
@@ -171,6 +175,9 @@ Single container on [Akash](https://akash.network) running both API + scheduler.
 | `DISCORD_REDIRECT_URI` | `https://yourdomain.com/auth/discord/callback` |
 | `YUNITE_API_KEY` | Epic account resolution |
 | `FORTNITE_API_KEY` | fortnite-api.com key |
+| `RESTIC_PASSWORD` | Encryption password for Restic/Storj backups |
+| `STORJ_ACCESS_KEY_ID` | Storj S3 access key for Restic backups |
+| `STORJ_SECRET_ACCESS_KEY` | Storj S3 secret key for Restic backups |
 
 ### GitHub Variables
 

@@ -10,6 +10,13 @@ _DRYRUN_BALANCE_BAN = 100.0  # Dry-run dummy balance (BAN)
 
 # Banano address encoding alphabet (same as Nano)
 _B32_ALPHABET = "13456789abcdefghijkmnopqrstuwxyz"
+_B32_INDEX = {ch: idx for idx, ch in enumerate(_B32_ALPHABET)}
+_BANANO_ADDR_PREFIX = "ban_"
+_BANANO_ADDR_LEN = 64
+_BANANO_BODY_START = 4
+_BANANO_BODY_END = 56
+_PUBKEY_BYTES = 32
+_PUBKEY_BITS = 256
 
 # Banano seed is 64 hex characters (32 bytes)
 _SEED_HEX_LEN = 64
@@ -33,6 +40,28 @@ def _blake2b_checksum(pubkey: bytes) -> bytes:
     """Compute 5-byte Blake2b checksum for Banano address."""
     h = hashlib.blake2b(pubkey, digest_size=5)
     return h.digest()[::-1]  # Reversed
+
+
+def is_valid_banano_address(address: str) -> bool:
+    """Validate a Banano address format, base32 alphabet, and Blake2b checksum."""
+    if not isinstance(address, str) or len(address) != _BANANO_ADDR_LEN:
+        return False
+    if not address.startswith(_BANANO_ADDR_PREFIX):
+        return False
+    if address[_BANANO_BODY_START] not in ("1", "3"):
+        return False
+    encoded_body = address[_BANANO_BODY_START:_BANANO_BODY_END]
+    encoded_checksum = address[_BANANO_BODY_END:]
+    if any(ch not in _B32_INDEX for ch in encoded_body + encoded_checksum):
+        return False
+    value = 0
+    for ch in encoded_body:
+        value = (value << 5) | _B32_INDEX[ch]
+    if value >= (1 << _PUBKEY_BITS):
+        return False
+    pubkey = value.to_bytes(_PUBKEY_BYTES, "big")
+    expected_checksum = _bytes_to_b32(_blake2b_checksum(pubkey))
+    return expected_checksum == encoded_checksum
 
 
 def seed_to_address(seed_hex: str, index: int = 0) -> str | None:

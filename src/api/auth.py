@@ -54,16 +54,15 @@ def discord_callback(
 ) -> RedirectResponse:
     if not state or not code:
         raise HTTPException(status_code=400, detail="Missing state or code")
-    # Basic state token validation (accept legacy 'xyz' in dry-run for backward compat tests)
-    secret = session_secret()
-    if state != "xyz":
-        # Enforce single-use state tokens for non-legacy flows
-        if not consume_oauth_state(state, secret, enforce_single_use=True):
-            raise HTTPException(status_code=400, detail="Invalid state")
-
     # Build services from config; default to dry_run in local
     config = request.app.state.config
     integ = config.integrations
+    # Basic state token validation (accept legacy 'xyz' only in dry-run for backward compat tests)
+    secret = session_secret()
+    if not (integ.dry_run and state == "xyz"):
+        # Enforce single-use state tokens for non-legacy flows
+        if not consume_oauth_state(state, secret, enforce_single_use=True):
+            raise HTTPException(status_code=400, detail="Invalid state")
     discord = DiscordAuthService(
         client_id=integ.discord_oauth_client_id,
         client_secret=integ.discord_oauth_client_secret,

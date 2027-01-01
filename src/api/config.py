@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+import os
+
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from src.lib.auth import session_secret, verify_admin_session
 from src.lib.config import get_config
 from src.lib.promo import get_active_promo, promo_to_dict
 from src.services.yunite_service import YuniteService
@@ -37,11 +40,23 @@ def get_product_config() -> JSONResponse:
 
 @router.get("/debug/yunite")
 def debug_yunite(
+    request: Request,
     discord_user_id: str = Query(..., description="Discord user ID to lookup"),
 ) -> JSONResponse:
-    """Debug endpoint to test Yunite API responses. Only available in demo mode."""
-    cfg = get_config()
+    """Debug endpoint to test Yunite API responses. Only available in demo or dry-run mode."""
+    app_cfg = getattr(getattr(request, "app", None), "state", None)
+    cfg = getattr(app_cfg, "config", None) or get_config()
     integ = cfg.integrations
+    demo_mode = os.getenv("DEMO_MODE", "").lower() in ("1", "true", "yes")
+    if not (integ.dry_run or demo_mode):
+        raise HTTPException(
+            status_code=403,
+            detail="Debug endpoint is only available in demo or dry-run mode",
+        )
+    if not integ.dry_run:
+        token = request.cookies.get("p2s_admin")
+        if not token or not verify_admin_session(token, session_secret()):
+            raise HTTPException(status_code=401, detail="Unauthorized")
     yunite = YuniteService(
         api_key=integ.yunite_api_key,
         guild_id=integ.yunite_guild_id,

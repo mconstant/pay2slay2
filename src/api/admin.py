@@ -12,7 +12,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.lib.admin_audit import AdminAuditPayload, record_admin_audit
-from src.lib.auth import issue_admin_session, session_secret, verify_admin_session, verify_session
+from src.lib.auth import (
+    issue_admin_session,
+    session_secret,
+    verify_admin_password,
+    verify_admin_session,
+    verify_session,
+)
 from src.lib.crypto import decrypt_value, encrypt_value, validate_banano_seed
 from src.lib.observability import get_logger
 from src.models.models import (
@@ -66,6 +72,7 @@ def _require_admin(request: Request) -> None:
 def admin_login(
     request: Request,
     email: str = Body(None, embed=True),
+    password: str | None = Body(None, embed=True),
     db: Session = Depends(_get_db),  # noqa: B008
 ) -> JSONResponse:
     # Check if user is logged in via Discord and has an allowed username
@@ -110,6 +117,18 @@ def admin_login(
     )
 
     if not admin:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    dry_run = bool(
+        getattr(
+            getattr(getattr(request.app.state, "config", None), "integrations", None),
+            "dry_run",
+            False,
+        )
+    )
+    if admin.password_hash:
+        if not password or not verify_admin_password(password, admin.password_hash):
+            raise HTTPException(status_code=401, detail="Unauthorized")
+    elif not dry_run:
         raise HTTPException(status_code=401, detail="Unauthorized")
     token = issue_admin_session(email, session_secret())
     resp = JSONResponse({"email": email})
